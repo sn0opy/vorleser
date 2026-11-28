@@ -1,0 +1,15 @@
+.git
+**/.git
+data
+*.mp3
+README.md
+Dockerfile
+.dockerignore
+third_party/ffmpeg-statigo/lib/embedded
+third_party/ffmpeg-statigo/lib/linux_amd64
+third_party/ffmpeg-statigo/lib/linux_arm64
+third_party/ffmpeg-statigo/lib/darwin_amd64
+third_party/ffmpeg-statigo/lib/darwin_arm64
+third_party/ffmpeg-statigo/.build
+.env
+.envrc

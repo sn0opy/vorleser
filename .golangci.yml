@@ -1,0 +1,42 @@
+version: "2"
+
+run:
+  build-tags:
+    - embedded
+
+linters:
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - misspell
+    - modernize
+    - noctx
+    - perfsprint
+    - revive
+    - unconvert
+    - unparam
+    - usestdlibvars
+  exclusions:
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      - linters: [revive]
+        text: blank-imports
+    paths:
+      - third_party
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      module-path: vorleser # without a dot gofumpt takes it for the standard library
+    goimports:
+      local-prefixes:
+        - vorleser
+  exclusions:
+    paths:
+      - third_party

@@ -1,0 +1,165 @@
+{{define "page" -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>vorleser</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%235e81ac'/><path d='M9 7v10l8-5z' fill='%23eceff4'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js" integrity="sha384-5zdqOOgEI+w1bvDhFjUeS1VYpPKkc1DFc4+WnvUe849JkM4u0s7JSeGpLon7/sRU" crossorigin="anonymous"></script>
+<script src="/static/player.js" defer></script>
+</head>
+<body>
+{{sprite}}
+<main>
+  <header>
+    <h1>vorleser</h1>
+    <form id="add" hx-post="/jobs"
+          hx-on::after:request="if (ctx.sourceElement === this && ctx.response.status < 400) this.url.value = ''">
+      <input name="url" type="url" placeholder="Paste a link…" required autocomplete="off" aria-label="Article link">
+      {{template "langSelect" .Form.Lang}}
+      {{template "voiceSelect" .Form.Voice}}
+      <button type="submit">Read aloud</button>
+    </form>
+  </header>
+  <p id="error" role="alert"></p>
+  {{template "hero" .Hero}}
+  {{template "list" .List}}
+</main>
+<div hidden hx-sse:connect="/events" hx-target="#list" hx-swap="outerMorph"></div>
+<dialog id="regen" hx-on::after:settle="if (event.target === this && !this.open) this.showModal()"></dialog>
+<audio id="audio" preload="none"></audio>
+</body>
+</html>
+{{- end}}
+
+{{define "langSelect" -}}
+<select name="lang" aria-label="Language" hx-get="/voices" hx-target="#{{.VoiceID}}" hx-swap="outerHTML" hx-vals='{"id":"{{.VoiceID}}"}'>
+  <option value="">Auto</option>
+  {{- range .Languages}}<option value="{{.}}"{{if eq . $.Selected}} selected{{end}}>{{upper .}}</option>{{end}}
+</select>
+{{- end}}
+
+{{define "voiceSelect" -}}
+<select name="voice" id="{{.ID}}" aria-label="Voice"{{if .Empty}} hidden{{end}}>
+  <option value="">Default voice</option>
+  {{- $multi := gt (len .Groups) 1}}
+  {{- range .Groups}}{{$lang := .Lang}}
+    {{- if $multi}}<optgroup label="{{upper .Lang}}">{{end}}
+    {{- range .Voices}}{{$v := printf "%s:%s" $lang .}}<option value="{{$v}}"{{if eq $v $.Selected}} selected{{end}}>{{.}}</option>{{end}}
+    {{- if $multi}}</optgroup>{{end}}
+  {{- end}}
+</select>
+{{- end}}
+
+{{define "cover" -}}
+{{if .CoverURL}}<img class="cover" src="{{.CoverURL}}" alt="" loading="lazy">{{else}}<div class="cover">{{.Initial}}</div>{{end}}
+{{- end}}
+
+{{define "hero" -}}
+{{- with .}}
+<section id="hero" aria-label="Now playing" data-id="{{.ID}}" data-src="{{.AudioURL}}" data-live="{{.Live}}" data-duration="{{.Duration}}" data-pos="{{.Pos}}" data-autoplay="{{.Autoplay}}" data-title="{{.Title}}" data-cover="{{.CoverURL}}">
+  {{template "cover" .}}
+  <div class="info">
+    <a class="meta" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{range .Meta}}<span>{{.}}</span>{{end}}</a>
+    <h2>{{.Title}}</h2>
+    <input id="seek" type="range" min="0" max="{{.Duration}}" step="1" value="{{.Pos}}" aria-label="Position"{{if .Live}} disabled{{end}}>
+    <div class="times tab"><span id="cur">{{time .Pos}}</span><span id="rem"></span></div>
+    <div class="ctl">
+      <button id="back" type="button" data-player="back" aria-label="Back 15 seconds"{{if .Live}} hidden{{end}}>−15</button>
+      <button id="toggle" type="button" data-player="toggle" aria-label="Play or pause">{{icon "play"}}{{icon "pause"}}</button>
+      <button id="fwd" type="button" data-player="fwd" aria-label="Forward 15 seconds"{{if .Live}} hidden{{end}}>+15</button>
+      {{if not .Live}}<a id="dl" href="{{.AudioURL}}?download=1" aria-label="Download MP3" title="Download MP3">{{icon "download"}}</a>{{end}}
+      <div id="speed" role="group" aria-label="Playback speed">
+        {{- range rates}}<button type="button" data-rate="{{.}}">{{.}}×</button>{{end -}}
+      </div>
+    </div>
+    {{template "next" .Next}}
+  </div>
+</section>
+{{- else}}
+<section id="hero" hidden><button id="next" type="button" hidden></button></section>
+{{- end}}
+{{- end}}
+
+{{define "next" -}}
+<button id="next" type="button"{{if .OOB}} hx-swap-oob="true"{{end}}{{if .Title}} hx-post="/next" hx-target="#hero" hx-swap="outerHTML"{{else}} hidden{{end}}>
+  {{- if .Title}}{{icon "next"}}<span>Up next: <b>{{.Title}}</b></span>{{if .More}}+{{.More}}{{end}}{{end -}}
+</button>
+{{- end}}
+
+{{define "list" -}}
+<ul id="list">
+  {{- range .Rows}}{{template "row" .}}{{else}}<li class="empty">Nothing here yet. Paste a link above.</li>{{end}}
+</ul>
+{{- if .Next.OOB}}
+{{template "next" .Next}}
+{{- end}}
+{{- end}}
+
+{{define "row" -}}
+<li class="job {{.Status}}{{if .Current}} current{{end}}" id="row-{{.ID}}" data-duration="{{.Duration}}" data-replaces="{{.Replaces}}">
+  <div class="hit"{{if .Playable}} data-id="{{.ID}}" hx-post="/play/{{.ID}}" hx-target="#hero" hx-swap="outerHTML"{{end}}>
+    {{- if eq .Status "failed"}}
+    <button class="act" type="button" hx-post="/jobs/{{.ID}}/retry" hx-target="#error" aria-label="Retry">{{icon "retry"}}</button>
+    {{- else if .Playable}}
+    <span class="act">{{icon "play"}}{{icon "pause"}}</span>
+    {{- else}}
+    <span class="act"></span>
+    {{- end}}
+    <div class="thumb">{{template "cover" .}}{{if .Listened}}<i style="width:{{printf "%.1f" .Listened}}%"></i>{{end}}</div>
+    <div class="text">
+      <div class="title">{{.Title}}</div>
+      <div class="meta">
+        {{- if .Error}}<span class="err">{{.Error}}</span>{{else}}{{range .Meta}}<span>{{.}}</span>{{end}}{{end}}
+        {{- if .Note}}<span class="note">{{.Note}}</span>{{end}}
+        {{- if .UpNext}}<span class="upnext">up next{{if gt .UpNext 1}} #{{.UpNext}}{{end}}</span>{{end -}}
+      </div>
+    </div>
+    <span class="state tab">{{.State}}</span>
+  </div>
+  <button class="more" type="button" popovertarget="menu-{{.ID}}" aria-label="More">{{icon "more"}}</button>
+  <div class="menu" id="menu-{{.ID}}" popover>
+    <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">Go to source</a>
+    {{- if eq .Status "done"}}
+    <a href="{{.AudioURL}}?download=1">Download MP3</a>
+    {{- end}}
+    {{- if and (ne .Status "failed") (not .Current)}}
+    <button type="button" {{if .UpNext}}hx-delete{{else}}hx-post{{end}}="/upnext/{{.ID}}" hx-target="#error" popovertarget="menu-{{.ID}}" popovertargetaction="hide">
+      {{- if .UpNext}}Remove from up next{{else}}Add to up next{{end -}}
+    </button>
+    {{- end}}
+    {{- if eq .Status "done"}}
+    <button type="button" hx-get="/jobs/{{.ID}}/regenerate" hx-target="#regen" hx-swap="innerHTML" popovertarget="menu-{{.ID}}" popovertargetaction="hide">Regenerate…</button>
+    {{- end}}
+    {{- if eq .Status "failed"}}
+    <button type="button" hx-post="/jobs/{{.ID}}/retry" hx-target="#error" popovertarget="menu-{{.ID}}" popovertargetaction="hide">Retry</button>
+    {{- end}}
+    <button type="button" class="danger" hx-delete="/jobs/{{.ID}}" hx-target="#error" hx-confirm="Delete “{{.Title}}”?" popovertarget="menu-{{.ID}}" popovertargetaction="hide">Delete</button>
+  </div>
+</li>
+{{- end}}
+
+{{/* row actions target #error: the event stream may remove their row before the answer arrives */}}
+{{define "done" -}}
+<p id="error" role="alert" hx-swap-oob="true"></p>
+{{- end}}
+
+{{define "regen" -}}
+<form hx-post="/jobs/{{.ID}}/regenerate"
+      hx-on::after:request="if (ctx.sourceElement === this && ctx.response.status < 400) this.closest('dialog').close()">
+  <h3>Regenerate audio</h3>
+  <p class="sub">{{.Title}}</p>
+  <label>Language {{template "langSelect" .Lang}}</label>
+  <label>Voice {{template "voiceSelect" .Voice}}</label>
+  <p class="hint">The current audio stays until the new one is ready.</p>
+  <p class="err" id="regen-error"></p>
+  <div class="btns">
+    <button type="button" commandfor="regen" command="close">Cancel</button>
+    <button type="submit" class="primary">Regenerate</button>
+  </div>
+</form>
+{{- end}}

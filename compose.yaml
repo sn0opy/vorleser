@@ -1,0 +1,35 @@
+services:
+  vorleser:
+    build: .
+    image: vorleser
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    env_file: .env
+    volumes:
+      - vorleser-data:/data
+    depends_on: [phonon-de, phonon-en]
+
+  phonon-de:
+    image: ghcr.io/gradium-ai/ptts-openai-server:0.7.1
+    restart: unless-stopped
+    environment:
+      PTTS_LANG: de
+      PTTS_MODEL: hf://gradium/phonon-40m-de
+      PTTS_QUANT: q8
+      HF_TOKEN: ${HF_TOKEN}
+    volumes:
+      - phonon-de-cache:/home/phonon/.cache/huggingface
+
+  phonon-en:
+    image: ghcr.io/gradium-ai/ptts-openai-server:0.7.1
+    restart: unless-stopped
+    environment:
+      PTTS_LANG: en
+      PTTS_QUANT: q8 # default model: phonon-31m-en
+    volumes:
+      - phonon-en-cache:/home/phonon/.cache/huggingface
+
+volumes:
+  vorleser-data:
+  phonon-de-cache:
+  phonon-en-cache:
