@@ -2,6 +2,8 @@
 
 Send a link to an article, get it back as spoken audio. vorleser downloads the page, extracts the article text, has it read by [Phonon](https://gradium.ai/phonon) and encodes the result to MP3 using [FFmpeg](https://github.com/linuxmatters/ffmpeg-statigo). It also connects to Telegram. Send a link to your bot via direct message and it responds with the audio file attached.
 
+![screenshot vorleser web UI](.github/screenshot.jpg)
+
 ## Quick start
 
 ```sh
